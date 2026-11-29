@@ -3,7 +3,7 @@ import { test } from "node:test";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deliverOpen, type InboxItem } from "./project-inbox.ts";
+import { deliverOpen, deliverProjectMessage, type InboxItem } from "./project-inbox.ts";
 
 // A temporary HOME with one project workspace and one new inbox item.
 function fixture() {
@@ -75,6 +75,45 @@ test("a task report reaches the coordinator as a report, not a request to answer
 		assert.match(delivered[0], /Done, 3 tests pass\./);
 		assert.match(delivered[0], /agent task send home speakers/);
 		assert.doesNotMatch(delivered[0], /agent reply/);
+	} finally {
+		f.restore();
+	}
+});
+
+test("project chat mailbox delivers cockpit messages and writes delivery receipts", () => {
+	const f = fixture();
+	try {
+		const actionId = "01JDXZ00000000000000000003";
+		const steerId = "01JDXZ00000000000000000004";
+		const messages = join(f.workspace, ".agent/messages");
+		fs.mkdirSync(join(messages, "steer"), { recursive: true });
+		fs.writeFileSync(join(messages, `20261129T120000-${actionId}.meta.json`),
+			JSON.stringify({ version: 1, sender: "operator", via: "cockpit", actionId }) + "\n");
+		fs.writeFileSync(join(messages, `20261129T120000-${actionId}.md`), "Status update please\n");
+		fs.writeFileSync(join(messages, `steer/20261129T120001-${steerId}.meta.json`),
+			JSON.stringify({ version: 1, sender: "operator", via: "cockpit", actionId: steerId }) + "\n");
+		fs.writeFileSync(join(messages, `steer/20261129T120001-${steerId}.md`), "Check the second host too\n");
+
+		const delivered: { text: string; options: unknown }[] = [];
+		const pi = { sendUserMessage: (text: string, options?: unknown) => { delivered.push({ text, options }); } };
+		const state = { delivered: new Set<string>(), promptOpen: false };
+
+		// Busy turn receives only the steering message.
+		const busyCtx: any = { isIdle: () => false, hasPendingMessages: () => true };
+		assert.equal(deliverProjectMessage(pi as any, "home", f.workspace, busyCtx, state), true);
+		assert.equal(delivered.length, 1);
+		assert.match(delivered[0].text, /^Message from Jan via the cockpit, sent during your turn/);
+		assert.deepEqual(delivered[0].options, { deliverAs: "steer" });
+		assert.equal(JSON.parse(fs.readFileSync(join(messages, "receipts", `${steerId}.json`), "utf8")).status, "delivered");
+		assert.ok(fs.existsSync(join(messages, `20261129T120000-${actionId}.md`)));
+
+		// Idle turn receives the normal message.
+		const idleCtx: any = { isIdle: () => true, hasPendingMessages: () => false };
+		assert.equal(deliverProjectMessage(pi as any, "home", f.workspace, idleCtx, state), true);
+		assert.equal(delivered.length, 2);
+		assert.match(delivered[1].text, /^Message from Jan via the cockpit:\n\nStatus update please$/);
+		assert.equal(delivered[1].options, undefined);
+		assert.equal(JSON.parse(fs.readFileSync(join(messages, "receipts", `${actionId}.json`), "utf8")).status, "delivered");
 	} finally {
 		f.restore();
 	}
