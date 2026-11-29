@@ -1,0 +1,10 @@
+[Unit]
+Description=Agent prune every hour, a missed run catches up after boot
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=agent-prune.service
+
+[Install]
+WantedBy=timers.target

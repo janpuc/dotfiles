@@ -1,0 +1,13 @@
+{{- if eq .chezmoi.os "linux" -}}
+#!/bin/sh
+# Agent prune every hour: removes the action records of explicit action ids past their retention
+# (agent --prune-actions). Failures go to ~/.local/state/agents/ops-prune.log and the journal.
+# It runs after 29-agent, so the new agent is installed before the timer first fires.
+#   service {{ include ".system/agent-prune.service" | sha256sum }}
+#   timer   {{ include ".system/agent-prune.timer" | sha256sum }}
+set -eu
+src={{ joinPath .chezmoi.sourceDir ".system" | quote }}
+sudo install -o root -g root -m 644 "$src/agent-prune.service" "$src/agent-prune.timer" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now agent-prune.timer
+{{- end }}

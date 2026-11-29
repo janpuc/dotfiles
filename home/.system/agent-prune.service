@@ -1,0 +1,15 @@
+[Unit]
+Description=Agent prune: keep the action records of explicit action ids to their retention
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+# Its own unit, so a failed or stuck prune never fails or delays agent watch. An agent built
+# before --prune-actions exits 1 with a usage line and writes nothing, so the unit only shows
+# failed until the pin has it.
+ExecStart=/home/ubuntu/.local/bin/agent --prune-actions
+TimeoutStartSec=120
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
