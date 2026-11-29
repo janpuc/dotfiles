@@ -4,10 +4,60 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-// agent task send queues messages from the coordinator. Each moves to delivered/ before it is
-// sent, so a crash never sends it twice. A message gone before the rename was claimed by someone
-// else, the agent job drain handing a closing task's result to the project, so it is skipped.
-export function take(inbox: string, list: (inbox: string) => string[] = readdirSync): string | undefined {
+export type MessageMeta = {
+	version?: number;
+	sender?: "operator" | "coordinator";
+	via?: "cockpit" | "cli";
+	actionId?: string;
+};
+
+export type TakenMessage = {
+	text: string;
+	meta?: MessageMeta;
+};
+
+const ULID_PATTERN = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
+
+function readMeta(inbox: string, name: string): MessageMeta | undefined {
+	const metaName = `${name.slice(0, -3)}.meta.json`;
+	const src = join(inbox, metaName);
+	if (!existsSync(src)) return undefined;
+	const dst = join(inbox, "delivered", metaName);
+	try {
+		renameSync(src, dst);
+	} catch (error: any) {
+		if (error?.code === "ENOENT") return undefined;
+		throw error;
+	}
+	try {
+		const raw = JSON.parse(readFileSync(dst, "utf8")) as Record<string, unknown>;
+		const meta: MessageMeta = {};
+		if (raw.sender === "operator" || raw.sender === "coordinator") meta.sender = raw.sender;
+		if (raw.via === "cockpit" || raw.via === "cli") meta.via = raw.via;
+		if (typeof raw.actionId === "string" && ULID_PATTERN.test(raw.actionId)) meta.actionId = raw.actionId;
+		return meta;
+	} catch {
+		return undefined;
+	}
+}
+
+// Record delivery only after Pi accepted the message. Content free so no text ever lands here.
+export function writeDeliveryReceipt(messagesRoot: string, actionId: string | undefined, status: "delivered" | "failed") {
+	if (!actionId || !ULID_PATTERN.test(actionId)) return;
+	try {
+		const dir = join(messagesRoot, "receipts");
+		mkdirSync(dir, { recursive: true, mode: 0o700 });
+		const target = join(dir, `${actionId}.json`);
+		const tmp = `${target}.${randomBytes(4).toString("hex")}.tmp`;
+		writeFileSync(tmp, JSON.stringify({ actionId, status, at: new Date().toISOString() }) + "\n", { mode: 0o600 });
+		renameSync(tmp, target);
+	} catch { /* a receipt write failure must not break message delivery */ }
+}
+
+// agent task send queues messages from the coordinator or the cockpit. Each moves to delivered/
+// before it is sent, so a crash never sends it twice. Optional sidecar .meta.json carries trusted
+// sender metadata without putting headers into the .md body (old extensions ignore .meta.json).
+export function takeMessage(inbox: string, list: (inbox: string) => string[] = readdirSync): TakenMessage | undefined {
 	if (!existsSync(inbox)) return undefined;
 	for (const next of list(inbox).filter((name) => name.endsWith(".md")).sort()) {
 		mkdirSync(join(inbox, "delivered"), { recursive: true });
@@ -18,9 +68,14 @@ export function take(inbox: string, list: (inbox: string) => string[] = readdirS
 			if (error?.code === "ENOENT") continue;
 			throw error;
 		}
-		return readFileSync(delivered, "utf8").trim();
+		const meta = readMeta(inbox, next);
+		return { text: readFileSync(delivered, "utf8").trim(), meta };
 	}
 	return undefined;
+}
+
+export function take(inbox: string, list: (inbox: string) => string[] = readdirSync): string | undefined {
+	return takeMessage(inbox, list)?.text;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -65,16 +120,38 @@ export default function (pi: ExtensionAPI) {
 		}
 	};
 	// An idle task takes a steering message like any other, steering ones first.
+	const formatMessage = (taken: TakenMessage, steering: boolean): string => {
+		if (taken.meta?.sender === "operator" && taken.meta?.via === "cockpit") {
+			return steering
+				? `Message for task ${task} from Jan via the cockpit, sent during your turn. Take it into account before your next step:\n\n${taken.text}`
+				: `Message for task ${task} from Jan via the cockpit:\n\n${taken.text}`;
+		}
+		return steering
+			? `Message for task ${task} from the ${project} coordinator, sent with agent task send --steer during your turn. Take it into account before your next step:\n\n${taken.text}`
+			: `Message for task ${task} from the ${project} coordinator, sent with agent task send:\n\n${taken.text}`;
+	};
 	const deliver = (): boolean => {
-		const message = take(join(state, "messages", "steer")) ?? take(join(state, "messages"));
-		if (message === undefined) return false;
-		pi.sendUserMessage(`Message for task ${task} from the ${project} coordinator, sent with agent task send:\n\n${message}`);
+		const messagesRoot = join(state, "messages");
+		const taken = takeMessage(join(messagesRoot, "steer")) ?? takeMessage(messagesRoot);
+		if (taken === undefined) return false;
+		try {
+			pi.sendUserMessage(formatMessage(taken, false));
+			writeDeliveryReceipt(messagesRoot, taken.meta?.actionId, "delivered");
+		} catch {
+			writeDeliveryReceipt(messagesRoot, taken.meta?.actionId, "failed");
+		}
 		return true;
 	};
 	const steer = () => {
-		const message = take(join(state, "messages", "steer"));
-		if (message === undefined) return;
-		pi.sendUserMessage(`Message for task ${task} from the ${project} coordinator, sent with agent task send --steer during your turn. Take it into account before your next step:\n\n${message}`, { deliverAs: "steer" });
+		const messagesRoot = join(state, "messages");
+		const taken = takeMessage(join(messagesRoot, "steer"));
+		if (taken === undefined) return;
+		try {
+			pi.sendUserMessage(formatMessage(taken, true), { deliverAs: "steer" });
+			writeDeliveryReceipt(messagesRoot, taken.meta?.actionId, "delivered");
+		} catch {
+			writeDeliveryReceipt(messagesRoot, taken.meta?.actionId, "failed");
+		}
 	};
 	// A turn the coordinator started, with the opening brief or agent task send, reports back to
 	// the coordinator through the project inbox, so Jan never relays a task's result by hand.
@@ -141,7 +218,7 @@ export default function (pi: ExtensionAPI) {
 		closing = false;
 		offered = "";
 		if (timer) clearInterval(timer);
-		timer = setInterval(() => poll(ctx), 5000);
+		timer = setInterval(() => poll(ctx), 2000);
 		timer.unref();
 	});
 	pi.on("session_shutdown", () => { if (timer) clearInterval(timer); waiting(false); });

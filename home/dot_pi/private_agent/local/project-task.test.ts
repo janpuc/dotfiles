@@ -168,3 +168,73 @@ test("a message claimed by someone else between listing and taking is skipped", 
 		fs.rmSync(inbox, { recursive: true, force: true });
 	}
 });
+
+test("cockpit message carries operator attribution, writes delivery receipt only on success, and does not report to coordinator", async () => {
+	const home = fs.mkdtempSync(join(tmpdir(), "project-task-cockpit-"));
+	const workspace = join(home, "Development/home");
+	const state = join(workspace, ".agent/tasks/speakers");
+	const taskDir = join(workspace, "tasks/speakers");
+	const actionId = "01JDXZ00000000000000000001";
+	fs.mkdirSync(join(state, "messages"), { recursive: true });
+	fs.mkdirSync(taskDir, { recursive: true });
+	fs.writeFileSync(join(state, "messages/20261129T120000-" + actionId + ".meta.json"),
+		JSON.stringify({ version: 1, sender: "operator", via: "cockpit", actionId }) + "\n");
+	fs.writeFileSync(join(state, "messages/20261129T120000-" + actionId + ".md"), "Check the speaker EQ\n");
+	const saved = { ...process.env };
+	Object.assign(process.env, { HOME: home, PI_TASK: "speakers", PI_PROJECT: "home", PI_TASK_STATE_DIR: state, PI_TASK_DIR: taskDir, PI_PROJECT_DIR: workspace });
+	delete process.env.PI_SUBAGENT_CHILD;
+	delete process.env.PI_SUBAGENTS_HERDR_BRIDGE;
+	const handlers: Record<string, Function> = {};
+	const sent: string[] = [];
+	try {
+		extension({ on: (name: string, fn: Function) => { handlers[name] = fn; }, sendUserMessage: (m: string) => { sent.push(m); } } as any);
+		const ctx: any = { isIdle: () => true, hasPendingMessages: () => false, mode: "tui", hasUI: true, ui: { notify: () => {} }, shutdown: () => {}, sessionManager: { getBranch: () => [] } };
+		handlers.session_start({}, ctx);
+		await new Promise((resolve) => setTimeout(resolve, 2300));
+		handlers.session_shutdown();
+		assert.equal(sent.length, 1);
+		assert.match(sent[0], /^Message for task speakers from Jan via the cockpit:\n\nCheck the speaker EQ$/);
+		const receiptPath = join(state, "messages/receipts", `${actionId}.json`);
+		assert.ok(fs.existsSync(receiptPath));
+		const receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
+		assert.equal(receipt.actionId, actionId);
+		assert.equal(receipt.status, "delivered");
+		// Settling a cockpit turn must light the waiting pill and NOT report to the coordinator.
+		const settled = settle(sent[0]);
+		assert.equal(settled.items.length, 0);
+		assert.equal(settled.waiting, true);
+	} finally {
+		process.env = saved;
+		fs.rmSync(home, { recursive: true, force: true });
+	}
+});
+
+test("a failed sendUserMessage records a failed receipt instead of delivered", async () => {
+	const home = fs.mkdtempSync(join(tmpdir(), "project-task-fail-"));
+	const workspace = join(home, "Development/home");
+	const state = join(workspace, ".agent/tasks/speakers");
+	const taskDir = join(workspace, "tasks/speakers");
+	const actionId = "01JDXZ00000000000000000002";
+	fs.mkdirSync(join(state, "messages"), { recursive: true });
+	fs.mkdirSync(taskDir, { recursive: true });
+	fs.writeFileSync(join(state, "messages/20261129T120000-" + actionId + ".meta.json"),
+		JSON.stringify({ version: 1, sender: "operator", via: "cockpit", actionId }) + "\n");
+	fs.writeFileSync(join(state, "messages/20261129T120000-" + actionId + ".md"), "Will fail\n");
+	const saved = { ...process.env };
+	Object.assign(process.env, { HOME: home, PI_TASK: "speakers", PI_PROJECT: "home", PI_TASK_STATE_DIR: state, PI_TASK_DIR: taskDir, PI_PROJECT_DIR: workspace });
+	delete process.env.PI_SUBAGENT_CHILD;
+	delete process.env.PI_SUBAGENTS_HERDR_BRIDGE;
+	const handlers: Record<string, Function> = {};
+	try {
+		extension({ on: (name: string, fn: Function) => { handlers[name] = fn; }, sendUserMessage: () => { throw new Error("pi busy"); } } as any);
+		const ctx: any = { isIdle: () => true, hasPendingMessages: () => false, mode: "tui", hasUI: true, ui: { notify: () => {} }, shutdown: () => {}, sessionManager: { getBranch: () => [] } };
+		handlers.session_start({}, ctx);
+		await new Promise((resolve) => setTimeout(resolve, 2300));
+		handlers.session_shutdown();
+		const receipt = JSON.parse(fs.readFileSync(join(state, "messages/receipts", `${actionId}.json`), "utf8"));
+		assert.equal(receipt.status, "failed");
+	} finally {
+		process.env = saved;
+		fs.rmSync(home, { recursive: true, force: true });
+	}
+});
