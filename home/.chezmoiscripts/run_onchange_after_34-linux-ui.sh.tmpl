@@ -1,0 +1,16 @@
+{{- if eq .chezmoi.os "linux" -}}
+#!/bin/sh
+# Agent cockpit: the live UI as a system service, published on the tailnet at port 9443 of this
+# host by tailscale serve, which proxies to the service's Unix socket and adds the viewer's login.
+# It runs after 29-agent, so the installed agent has the UI bundle.
+#   service {{ include ".system/agent-ui.service" | sha256sum }}
+set -eu
+src={{ joinPath .chezmoi.sourceDir ".system" | quote }}
+sudo install -o root -g root -m 644 "$src/agent-ui.service" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable agent-ui.service
+sudo systemctl restart agent-ui.service
+sock={{ joinPath .chezmoi.homeDir ".local/state/agents/ui/cockpit.sock" | quote }}
+for _ in $(seq 50); do [ -S "$sock" ] && break; sleep 0.2; done
+sudo tailscale serve --bg --https=9443 "unix:$sock"
+{{- end }}
