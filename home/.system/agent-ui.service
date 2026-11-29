@@ -1,5 +1,5 @@
 [Unit]
-Description=Agent cockpit: live read UI for the project agents, behind tailscale serve on a Unix socket
+Description=Agent cockpit: live read and write UI for the project agents, behind tailscale serve on a Unix socket
 After=network-online.target tailscaled.service
 
 [Service]
@@ -8,6 +8,7 @@ User=ubuntu
 Group=ubuntu
 # The state folders on aether are group writable, so live mode needs --trust-own-group. The
 # socket accepts only root (tailscaled) and carries Tailscale-User-Login, which must be Jan's.
+# No pairing code or device cookie: the tailnet login is the single principal.
 ExecStart=/home/ubuntu/.local/bin/agent ui --live --trust-own-group --canonical-host aether.tail17d532.ts.net --trusted-user janpuc@github
 Restart=on-failure
 RestartSec=5
