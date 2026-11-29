@@ -13,3 +13,6 @@ Restart=on-failure
 RestartSec=5
 UMask=0077
 Nice=10
+
+[Install]
+WantedBy=multi-user.target
