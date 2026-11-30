@@ -169,9 +169,12 @@ projects:
     # Specialized self-maintaining GitOps operator for Kubernetes: event or cron triggers, an
     # operator-owned LLM loop with strict output schemas and MCP tools, zero-secret gVisor sandbox
     # validation and signed GitHub App PRs, first on home-ops. Born from the ephemeral agents
-    # theory task (tasks/ephemeral-agents-homeops, Jan 2026-11-28). Standalone, no shared infra
-    # or credentials yet, and nothing touches the cluster without the kubernetes owner.
+    # theory task (tasks/ephemeral-agents-homeops, Jan 2026-11-28). Standalone, no shared infra,
+    # and nothing touches the cluster without the kubernetes owner. GH_TOKEN is a faberops
+    # fine-grained token (Jan 2026-11-30), so gh and git use it inside this workspace only.
     lifecycle: active
+    secrets:
+      GH_TOKEN: op://Kubernetes/aether/GH_TOKEN_FABEROPS
     # Jan named Gemini 4 Neon for the session itself, on his AI Ultra login through the bridge.
     model: antigravity/gemini-4-neon
     thinking: high
