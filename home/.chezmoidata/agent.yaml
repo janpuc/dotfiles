@@ -1,4 +1,4 @@
 # The agent command, built from github.com/janpuc/agent at this commit on every machine that runs
 # or dispatches project agents. Bump it to deploy a new version.
 agent:
-  version: ba84aab5ab686716c167da8611a6e0ebf8a11c8d
+  version: ce477f631897ae46d2b3fcd4d04bee40e0148808
