@@ -22,7 +22,6 @@
 !.chezmoiscripts/*-linux-agy.sh
 !.chezmoiscripts/*-pi-git-packages.sh
 !.chezmoiscripts/*-pi-release.sh
-!.chezmoiscripts/*-pi-antigravity-bridge-patch.sh
 !.chezmoiscripts/*-agent.sh
 !.local
 !.local/bin

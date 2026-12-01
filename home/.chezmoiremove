@@ -13,4 +13,6 @@
 .pi/agent/local/agy-bridge-patch.test.ts
 .pi/agent/local/agy-bridge-mcp.test.ts
 .pi/agent/pi-agy-bridge/gemini/antigravity-cli/antigravity-oauth-token
+# The pi-antigravity-bridge trailing prompt patch, dropped 2026-12-01: upstream 1.13.2 reads every trailing user message.
+.pi/agent/local/antigravity-bridge-patch.test.ts
 {{- end }}

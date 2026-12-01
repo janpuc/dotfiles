@@ -24,7 +24,10 @@ AGY_APPROVALS=shadow
 : "${AGY_ENGINE:=acp}"
 : "${AGY_ASK_TOOL:=off}"
 : "${AGY_WEB_TOOLS:=off}"
-export AGY_APPROVALS AGY_APPROVALS_MODE AGY_ENGINE AGY_ASK_TOOL AGY_WEB_TOOLS
+# agy native steps such as go test or a kind run are silent for minutes and the bridge kills a turn
+# after 5 silent minutes ("ACP stalled for 5m", faber tasks 2026-12-01), so allow 10.
+: "${AGY_INACTIVITY_TIMEOUT_MIN:=10}"
+export AGY_APPROVALS AGY_APPROVALS_MODE AGY_ENGINE AGY_ASK_TOOL AGY_WEB_TOOLS AGY_INACTIVITY_TIMEOUT_MIN
 [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || [ -z "${PI_CLAUDE_CODE_OAUTH_TOKEN:-}" ] || export CLAUDE_CODE_OAUTH_TOKEN="$PI_CLAUDE_CODE_OAUTH_TOKEN"
 [ -n "${OPENCODE_API_KEY:-}" ] || [ -z "${PI_OPENCODE_API_KEY:-}" ] || export OPENCODE_API_KEY="$PI_OPENCODE_API_KEY"
 [ -n "${MINIMAX_API_KEY:-}" ] || [ -z "${PI_MINIMAX_API_KEY:-}" ] || export MINIMAX_API_KEY="$PI_MINIMAX_API_KEY"
