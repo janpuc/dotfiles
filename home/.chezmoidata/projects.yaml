@@ -175,6 +175,8 @@ projects:
     lifecycle: active
     secrets:
       GH_TOKEN: op://Kubernetes/aether/GH_TOKEN_FABEROPS
+      CLOUDFLARE_ACCOUNT_ID: op://Kubernetes/faberops/CLOUDFLARE_ACCOUNT_ID
+      CLOUDFLARE_API_TOKEN: op://Kubernetes/faberops/CLOUDFLARE_API_TOKEN
     # Jan named Gemini 4 Neon for the session itself, on his AI Ultra login through the bridge.
     model: antigravity/gemini-4-neon
     thinking: high
