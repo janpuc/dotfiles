@@ -32,14 +32,14 @@ managed='{
   "defaultModel": "{{ if eq .chezmoi.hostname "sisyphus" }}claude-opus-5-5{{ else }}claude-sonnet-5-5{{ end }}",
   "enabledModels": {{ $enabled | toJson }},
   "packages": [
-    "npm:pi-claude-bridge@0.9.3",
-    "npm:@eleboucher/pi-memini@0.7.39",
-    "npm:pi-subagents@0.87.0",
-    "npm:pi-web-access@0.46.0",
+    "npm:pi-claude-bridge@0.13.2",
+    "npm:@eleboucher/pi-memini@0.7.41",
+    "npm:pi-subagents@0.90.0",
+    "npm:pi-web-access@0.48.0",
     "git:github.com/janpuc/pi-usage@v0.3.2",
     "git:github.com/janpuc/pi-footer@v0.2.2",
 {{- if eq .chezmoi.os "linux" }}
-    "npm:@estebanforge/pi-antigravity-bridge@1.17.2",
+    "npm:@estebanforge/pi-antigravity-bridge@1.19.1",
 {{- end }}
     "./local/agent-guard.ts",
     "./local/project-rotate.ts",
