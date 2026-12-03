@@ -116,7 +116,7 @@ function ai-sync --description "Fetch AI credentials from 1Password into a local
         or set complete 0
     end
 {{ end }}
-{{ range $key, $ref := $config.secretFiles }}
+{{ range $key, $ref := (default dict (get $config "secretFiles")) }}
     # A multi-line secret such as a service account key goes to its own 0600 file and the env var
     # holds the file's path.
     set -l file_dir "$project_dir/{{ $project }}.files"
