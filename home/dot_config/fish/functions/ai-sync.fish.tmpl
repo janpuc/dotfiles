@@ -102,7 +102,7 @@ function ai-sync --description "Fetch AI credentials from 1Password into a local
     set -l project_dir "$HOME/.local/state/ai/projects"
     mkdir -p "$project_dir"; or return 1
     chmod 700 "$project_dir"; or return 1
-{{ range $project, $config := .projects }}{{ if and (eq (default $.defaults.host (get $config "host")) $.chezmoi.hostname) (hasKey $config "secrets") }}
+{{ range $project, $config := .projects }}{{ if and (eq (default $.defaults.host (get $config "host")) $.chezmoi.hostname) (or (hasKey $config "secrets") (hasKey $config "secretFiles")) }}
     set -l project_tmp (mktemp "$project_dir/.{{ $project }}.XXXXXX"); or return 1
     chmod 600 "$project_tmp"; or return 1
     set -l complete 1
@@ -114,6 +114,23 @@ function ai-sync --description "Fetch AI credentials from 1Password into a local
     else
         printf '%s' "$value" | python3 -c 'import json, sys; print(sys.argv[1] + "=" + json.dumps(sys.stdin.read(), ensure_ascii=False).replace("$", r"\$"))' {{ $key | quote }} >>"$project_tmp"
         or set complete 0
+    end
+{{ end }}
+{{ range $key, $ref := $config.secretFiles }}
+    # A multi-line secret such as a service account key goes to its own 0600 file and the env var
+    # holds the file's path.
+    set -l file_dir "$project_dir/{{ $project }}.files"
+    mkdir -p "$file_dir"; and chmod 700 "$file_dir"; or return 1
+    set -l file_tmp (mktemp "$file_dir/.{{ $key }}.XXXXXX"); or return 1
+    chmod 600 "$file_tmp"; or return 1
+    if op read --no-newline {{ $ref | quote }} >"$file_tmp" 2>/dev/null; and test -s "$file_tmp"
+        mv "$file_tmp" "$file_dir/{{ $key }}"; or set complete 0
+        printf '%s' "$file_dir/{{ $key }}" | python3 -c 'import json, sys; print(sys.argv[1] + "=" + json.dumps(sys.stdin.read(), ensure_ascii=False).replace("$", r"\$"))' {{ $key | quote }} >>"$project_tmp"
+        or set complete 0
+    else
+        echo "Could not read file secret {{ $key }} for {{ $project }}, keeping its previous env file" >&2
+        rm -f "$file_tmp"
+        set complete 0
     end
 {{ end }}
     if test "$complete" = 1
