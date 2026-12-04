@@ -181,6 +181,9 @@ projects:
       FABER_GCP_REGION: op://Kubernetes/faber/FABER_GCP_REGION
       FABER_GITHUB_APP_ID: op://Kubernetes/faber/FABER_GITHUB_APP_ID
       FABER_GITHUB_INSTALLATION_ID: op://Kubernetes/faber/FABER_GITHUB_INSTALLATION_ID
+      FABER_AWS_ACCESS_KEY_ID: op://Kubernetes/faber/FABER_AWS_ACCESS_KEY_ID
+      FABER_AWS_SECRET_ACCESS_KEY: op://Kubernetes/faber/FABER_AWS_SECRET_ACCESS_KEY
+      FABER_AWS_REGION: op://Kubernetes/faber/FABER_AWS_REGION
     # Multi-line secrets: ai-sync writes each to a 0600 file and the env var holds its path.
     secretFiles:
       FABER_GCP_SA: op://Kubernetes/faber/FABER_GCP_SA
