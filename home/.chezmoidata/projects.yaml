@@ -179,9 +179,12 @@ projects:
       CLOUDFLARE_API_TOKEN: op://Kubernetes/faberops/CLOUDFLARE_API_TOKEN
       FABER_GCP_PROJECT_ID: op://Kubernetes/faber/FABER_GCP_PROJECT_ID
       FABER_GCP_REGION: op://Kubernetes/faber/FABER_GCP_REGION
+      FABER_GITHUB_APP_ID: op://Kubernetes/faber/FABER_GITHUB_APP_ID
+      FABER_GITHUB_INSTALLATION_ID: op://Kubernetes/faber/FABER_GITHUB_INSTALLATION_ID
     # Multi-line secrets: ai-sync writes each to a 0600 file and the env var holds its path.
     secretFiles:
       FABER_GCP_SA: op://Kubernetes/faber/FABER_GCP_SA
+      FABER_GITHUB_PRIVATE_KEY: op://Kubernetes/faber/FABER_GITHUB_PRIVATE_KEY
     # Jan named Gemini 4 Neon for the session itself, on his AI Ultra login through the bridge.
     model: antigravity/gemini-4-neon
     thinking: high
