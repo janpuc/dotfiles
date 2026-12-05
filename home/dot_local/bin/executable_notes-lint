@@ -8,7 +8,7 @@ older text word for word can opt out of the punctuation check with the line
 <!-- notes-lint: verbatim --> but its headings are still checked.
 
 Usage:
-  notes-lint [WORKSPACE]    lint every notes file, WORKSPACE defaults to $PI_PROJECT_DIR or cwd
+  notes-lint [WORKSPACE]    lint every notes file, WORKSPACE defaults to cwd when it has a notes folder, else $PI_PROJECT_DIR
   notes-lint --staged [WS]  lint only the notes files staged in git, for a pre-commit hook
   notes-lint -f FILE...     lint the named files, the kind is taken from the path
 
@@ -133,7 +133,12 @@ def main(argv):
                 continue
             lint(f, rel, kind, out)
     else:
-        ws = os.path.abspath(args[0] if args else os.environ.get("PI_PROJECT_DIR") or os.getcwd())
+        if args:
+            ws = os.path.abspath(args[0])
+        elif os.path.isdir(os.path.join(os.getcwd(), "notes")):
+            ws = os.getcwd()
+        else:
+            ws = os.path.abspath(os.environ.get("PI_PROJECT_DIR") or os.getcwd())
         if staged:
             res = subprocess.run(["git", "-C", ws, "diff", "--cached", "--name-only", "--diff-filter=ACM"],
                                  capture_output=True, text=True)
