@@ -1,0 +1,58 @@
+#!/bin/sh
+# aether-hygiene: keep the root disk from filling with regenerable build leftovers.
+#   1. go clean -cache when the Go build cache is over GO_CACHE_MAX_GB (default 5)
+#      or free space on / is under FREE_MIN_GB (default 25).
+#   2. remove /tmp/craft-check-* and ~/.cache/faber-*-tmp* entries owned by this user
+#      and not modified for a day.
+# One line per run goes to ~/.local/state/agents/hygiene.log with the bytes freed.
+# Nothing else is touched. Everything removed here is rebuilt on demand.
+set -u
+max_gb=${GO_CACHE_MAX_GB:-5}
+min_free_gb=${FREE_MIN_GB:-25}
+log=${HYGIENE_LOG:-$HOME/.local/state/agents/hygiene.log}
+mkdir -p "$(dirname "$log")"
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
+
+avail() { df -B1 --output=avail / | tail -n 1 | tr -d ' '; }
+size() { du -sb "$1" 2>/dev/null | cut -f1; }
+
+free_before=$(avail)
+go_before=0
+go_freed=0
+go_note=skipped
+gocache=$(go env GOCACHE 2>/dev/null || true)
+[ -n "$gocache" ] || gocache=$HOME/.cache/go-build
+if [ -d "$gocache" ]; then
+  go_before=$(size "$gocache"); go_before=${go_before:-0}
+  limit=$((max_gb * 1073741824))
+  floor=$((min_free_gb * 1073741824))
+  if [ "$go_before" -gt "$limit" ] || [ "$free_before" -lt "$floor" ]; then
+    if go clean -cache >/dev/null 2>&1; then
+      go_after=$(size "$gocache"); go_after=${go_after:-0}
+      go_freed=$((go_before - go_after))
+      go_note=cleaned
+    else
+      go_note=failed
+    fi
+  fi
+fi
+
+tmp_freed=0
+tmp_count=0
+for pattern in "/tmp/craft-check-*" "$HOME/.cache/faber-*-tmp*"; do
+  dir=$(dirname "$pattern"); name=$(basename "$pattern")
+  [ -d "$dir" ] || continue
+  # -mtime +0 means older than one day, -user keeps it to our own files, -mindepth 1 -maxdepth 1
+  # removes only the matching top level entries, symlinks are unlinked and never followed.
+  for entry in $(find "$dir" -mindepth 1 -maxdepth 1 -name "$name" -user "$(id -u)" -mtime +0 2>/dev/null); do
+    bytes=$(size "$entry"); bytes=${bytes:-0}
+    if rm -rf -- "$entry" 2>/dev/null; then
+      tmp_freed=$((tmp_freed + bytes)); tmp_count=$((tmp_count + 1))
+    fi
+  done
+done
+
+free_after=$(avail)
+printf '%s go=%s go_before=%s go_freed=%s tmp_removed=%s tmp_freed=%s free_before=%s free_after=%s\n' \
+  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$go_note" "$go_before" "$go_freed" "$tmp_count" "$tmp_freed" \
+  "$free_before" "$free_after" | tee -a "$log"

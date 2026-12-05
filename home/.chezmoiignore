@@ -27,6 +27,7 @@
 !.local/bin
 !.local/bin/agent-fetch
 !.local/bin/notes-lint
+!.local/bin/aether-hygiene
 !.ssh
 !.ssh/authorized_keys
 !.ssh/config
@@ -38,6 +39,10 @@
 !.config/agents/standards/**
 !.config/rex
 !.config/rex/init.lua
+!.config/systemd
+!.config/systemd/user
+!.config/systemd/user/aether-hygiene.service
+!.config/systemd/user/aether-hygiene.timer
 !.config/git
 !.config/git/**
 !.config/aether-backup

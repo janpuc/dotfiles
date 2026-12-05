@@ -1,0 +1,11 @@
+{{- if eq .chezmoi.os "linux" -}}
+#!/bin/sh
+# Daily user timer: go clean -cache over a size or free space threshold, stale faber scratch removal.
+# Log: ~/.local/state/agents/hygiene.log. The unit files are managed by chezmoi under
+# ~/.config/systemd/user, this script only reloads and enables them (lingering is on for ubuntu).
+#   service {{ include "dot_config/systemd/user/aether-hygiene.service" | sha256sum }}
+#   timer   {{ include "dot_config/systemd/user/aether-hygiene.timer" | sha256sum }}
+set -eu
+systemctl --user daemon-reload
+systemctl --user enable --now aether-hygiene.timer
+{{- end }}

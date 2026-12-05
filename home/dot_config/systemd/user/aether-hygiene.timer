@@ -1,0 +1,11 @@
+[Unit]
+Description=aether hygiene, daily
+
+[Timer]
+# 05:15 Warsaw time is the quietest hour, after the 03:30 state backup.
+OnCalendar=*-*-* 05:15:00 Europe/Warsaw
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

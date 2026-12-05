@@ -1,0 +1,10 @@
+[Unit]
+Description=aether hygiene: Go build cache and stale faber scratch
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/aether-hygiene
+TimeoutStartSec=600
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
