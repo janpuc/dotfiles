@@ -5,7 +5,7 @@
 // Refusals, overrides and notable actions (pushes, merges, deploys) go to an append-only log
 // that `agent digest` reads. A pattern check that catches mistakes, not a sandbox.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -268,6 +268,73 @@ function kubectlDelete(args: string[]): string | undefined {
 	if (kinds.some((kind) => /^(?:pvc?|persistentvolumes?|persistentvolumeclaims?)$/.test(kind))) return "deleting a persistent volume or claim";
 }
 
+// Project fence, not a hard-deny item: only the kubernetes project changes the home-ops cluster.
+// Everyone else asks it with agent ask. The cluster is recognised by the kubeconfig path, or by
+// the context and cluster names, so other clusters (EKS, GKE, kind) are unaffected. The fence
+// applies to dry runs too, a client side dry run proves nothing about who may change the cluster.
+const HOME_OPS = /(?:^|[^a-z])home-?ops(?:[^a-z]|$)/i;
+const KUBE_WRITE = /^(?:apply|create|patch|edit|replace|delete|scale|label|annotate|cordon|uncordon|drain|taint|set|rollout|autoscale|expose|run|certificate)$/;
+
+function optionValue(args: string[], name: string): string | undefined {
+	let value: string | undefined;
+	for (let i = 0; i < args.length && args[i] !== "--"; i++) {
+		if (args[i] === name) value = args[i + 1];
+		else if (args[i].startsWith(name + "=")) value = args[i].slice(name.length + 1);
+	}
+	return value;
+}
+
+function kubeconfig(path: string): { current?: string; clusters: Map<string, string> } {
+	const out = { current: undefined as string | undefined, clusters: new Map<string, string>() };
+	let section = "", name: string | undefined, cluster: string | undefined;
+	const flush = () => { if (name) out.clusters.set(name, cluster ?? ""); name = cluster = undefined; };
+	const clean = (word: string) => word.trim().replace(/^["']|["']$/g, "");
+	for (const line of readFileSync(path, "utf8").split("\n")) {
+		const top = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
+		if (top) {
+			flush();
+			section = top[1];
+			if (section === "current-context") out.current = clean(top[2]);
+			continue;
+		}
+		if (section !== "contexts") continue;
+		if (/^-\s/.test(line) || /^-$/.test(line)) flush();
+		const field = /^\s*(?:-\s+)?(name|cluster):\s*(\S.*)$/.exec(line);
+		if (field?.[1] === "name") name = clean(field[2]);
+		else if (field?.[1] === "cluster") cluster = clean(field[2]);
+	}
+	flush();
+	return out;
+}
+
+function onHomeOps(args: string[], env: string, cwd: string): boolean {
+	const tilde = (word: string) => word.replace(/^~(?=\/|$)/, homedir());
+	const fromEnv = /(?:^|\s)KUBECONFIG=["']?([^\s"']+)/.exec(env)?.[1] ?? process.env.KUBECONFIG;
+	const flag = optionValue(args, "--kubeconfig");
+	const files = (flag ?? fromEnv ?? join(homedir(), ".kube/config")).split(flag ? "\0" : ":").filter(Boolean)
+		.map((word) => resolve(cwd, tilde(word)));
+	if (files.some((file) => /(?:^|\/)home-?ops(?:\/|$)/i.test(file))) return true;
+	let context = optionValue(args, "--context");
+	const clusters = new Map<string, string>();
+	for (const file of files) {
+		try {
+			const parsed = kubeconfig(file);
+			context ??= parsed.current;
+			for (const [key, value] of parsed.clusters) if (!clusters.has(key)) clusters.set(key, value);
+		} catch { /* a missing or unreadable kubeconfig names no cluster */ }
+	}
+	const cluster = optionValue(args, "--cluster") ?? (context ? clusters.get(context) : undefined);
+	return [context, cluster].some((name) => name !== undefined && HOME_OPS.test(name));
+}
+
+function homeOpsFence(args: string[], env: string, cwd: string): string | undefined {
+	if (process.env.PI_PROJECT === "kubernetes") return;
+	const positional = args.filter((word, n) => !word.startsWith("-") && !/^(?:-n|--namespace|--context|--cluster|--user|--kubeconfig|-l|--selector|-o|--output|-s|--server)$/.test(args[n - 1] ?? ""));
+	// rollout status and history only read.
+	if (!KUBE_WRITE.test(positional[0] ?? "") || positional[0] === "rollout" && /^(?:status|history)$/.test(positional[1] ?? "") || !onHomeOps(args, env, cwd)) return;
+	return "a kubectl change on the home-ops cluster from outside the kubernetes project (agent ask kubernetes)";
+}
+
 function terraform(args: string[], profile: string, text: string, cwd: string): string | undefined {
 	const positional = args.filter((word) => !word.startsWith("-"));
 	const verb = positional.find((word) => /^(?:apply|destroy)$/.test(word));
@@ -286,7 +353,12 @@ function denied(words: string[], profile: string, cwd: string, env = ""): string
 	const tool = basename(words[0]), args = words.slice(1), text = words.join(" ");
 	if (tool === "git") return forcePush(args);
 	if (tool === "gh" && cmd("gh", String.raw`repo\s+delete`).test(text)) return "deleting a GitHub repository";
-	if (tool === "kubectl" && !dryRun(tool, args, "")) return kubectlDelete(args);
+	if (tool === "kubectl") {
+		const fenced = homeOpsFence(args, env, cwd);
+		if (fenced) return fenced;
+		if (!dryRun(tool, args, "")) return kubectlDelete(args);
+		return;
+	}
 	if (tool === "talosctl" && cmd("talosctl", "reset|wipe|upgrade-k8s").test(text) && !dryRun(tool, args, "")) return "a talosctl reset, wipe or Kubernetes upgrade";
 	if (["terraform", "tofu", "terragrunt"].includes(tool)) return terraform(args, profile, `${env} ${text}`, cwd);
 	if (["sendmail", "msmtp", "swaks", "signal-cli", "matrix-commander", "toot", "twurl"].includes(tool)

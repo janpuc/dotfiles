@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -83,3 +83,46 @@ test("children keep the deny list and cannot override", () => {
 	assert.ok(result?.block);
 	assert.equal(records(log)[0].kind, "denied");
 });
+
+// The home-ops fence: only the kubernetes project changes that cluster, other clusters are unaffected.
+{
+	const dir = mkdtempSync(join(tmpdir(), "fence-"));
+	const config = (current: string, contexts: [string, string][]) => [
+		"apiVersion: v1", "kind: Config", `current-context: ${current}`, "clusters:", ...contexts.map(([, c]) => `- cluster:\n    server: https://x\n  name: ${c}`),
+		"contexts:", ...contexts.map(([n, c]) => `- context:\n    cluster: ${c}\n    user: u\n  name: ${n}`), "users:\n- name: u\n  user: {}", ""].join("\n");
+	const homeOps = join(dir, "home-ops", "kubeconfig");
+	const mixed = join(dir, "mixed");
+	const eks = join(dir, "eks");
+	mkdirSync(join(dir, "home-ops"), { recursive: true });
+	writeFileSync(homeOps, config("admin@main", [["admin@main", "main"]]));
+	writeFileSync(mixed, config("admin@lab", [["admin@lab", "lab"], ["ops", "home-ops"], ["other", "kind-faber"]]));
+	writeFileSync(eks, config("faber-e2e", [["faber-e2e", "faber-e2e.eu-central-1.eksctl.io"]]));
+	const withEnv = (env: Record<string, string>, fn: () => void) => {
+		const saved = { ...process.env };
+		Object.assign(process.env, env);
+		try { fn(); } finally { for (const key of Object.keys(env)) if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key]; }
+	};
+	const refused = (command: string, project = "faber") => { let denied: string | undefined; withEnv({ PI_PROJECT: project }, () => { denied = hardDeny(command, "personal", dir).denied; }); return denied; };
+	for (const command of [
+		`kubectl --kubeconfig ${homeOps} apply -f x.yaml`, `kubectl --kubeconfig=${homeOps} create ns x`,
+		`KUBECONFIG=${homeOps} kubectl patch deploy x -p {}`, `kubectl --kubeconfig ${homeOps} edit deploy x`,
+		`kubectl --kubeconfig ${homeOps} apply --dry-run=client -f x.yaml`, `cd ${join(dir, "home-ops")} && kubectl --kubeconfig ./kubeconfig apply -f x`,
+		`kubectl --kubeconfig ${mixed} --context ops apply -f x`, `kubectl --kubeconfig ${mixed} --context=home-ops apply -f x`,
+		`env KUBECONFIG=${homeOps} kubectl scale deploy x --replicas 0`, `bash -c 'kubectl --kubeconfig ${homeOps} apply -f x'`,
+		`kubectl --kubeconfig ${homeOps} rollout restart deploy/x`, `kubectl --kubeconfig ${homeOps} -n flux-system delete pod x`,
+	]) test(`home-ops fenced: ${command}`, () => assert.match(refused(command) ?? "", /home-ops cluster/));
+	for (const command of [
+		`kubectl --kubeconfig ${homeOps} get pods`, `kubectl --kubeconfig ${homeOps} rollout status deploy/x`,
+		`kubectl --kubeconfig ${homeOps} diff -f x.yaml`, `kubectl --kubeconfig ${eks} apply -f x.yaml`,
+		`kubectl --kubeconfig ${mixed} apply -f x.yaml`, `kubectl --kubeconfig ${mixed} --context other apply -f x`,
+		`KUBECONFIG=${eks} kubectl create ns x`, "kubectl apply -f x.yaml", `grep 'kubectl --kubeconfig ${homeOps} apply' notes.md`,
+	]) test(`home-ops fence leaves alone: ${command}`, () => assert.equal(refused(command), undefined));
+	test("the kubernetes project is unaffected", () => assert.equal(refused(`kubectl --kubeconfig ${homeOps} apply -f x.yaml`, "kubernetes"), undefined));
+	test("the fence honours the current context and an override", () => {
+		assert.match(refused(`KUBECONFIG=${mixed} kubectl --context ops apply -f x`) ?? "", /home-ops/);
+		withEnv({ PI_PROJECT: "faber" }, () => {
+			assert.equal(hardDeny(`AGENT_OVERRIDE="Jan: one off" kubectl --kubeconfig ${homeOps} apply -f x`, "personal", dir).denied, undefined);
+			assert.ok(hardDeny(`kubectl --kubeconfig ${homeOps} apply -f x`, "personal", dir, false).denied);
+		});
+	});
+}
