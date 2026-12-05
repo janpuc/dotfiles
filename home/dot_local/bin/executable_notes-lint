@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""notes-lint: check a workspace's notes against the knowledge standard.
+
+Checks notes/PROJECT.md, notes/STATE.md, notes/knowledge/*.md and tasks/*/STATE.md for the
+required headings (knowledge.md) and for em dashes, en dashes, semicolons and ellipses in prose.
+Code fences, inline code and URLs are skipped for the punctuation check. A file that quotes
+older text word for word can opt out of the punctuation check with the line
+<!-- notes-lint: verbatim --> but its headings are still checked.
+
+Usage:
+  notes-lint [WORKSPACE]    lint every notes file, WORKSPACE defaults to $PI_PROJECT_DIR or cwd
+  notes-lint --staged [WS]  lint only the notes files staged in git, for a pre-commit hook
+  notes-lint -f FILE...     lint the named files, the kind is taken from the path
+
+Prints file:line: message for each violation and exits 1 when there are any, 0 when clean.
+A pre-commit hook is one line: exec notes-lint --staged
+"""
+import os
+import re
+import subprocess
+import sys
+
+PROJECT = ["Facts", "Operating constraints", "Systems", "Knowledge index"]
+STATE = ["Current work", "Verified state", "Open threads", "Pending approvals", "Next actions"]
+TOPIC = ["Summary", "Evidence", "Verification", "History"]
+VERBATIM = "<!-- notes-lint: verbatim -->"
+MARKS = [("—", "em dash"), ("–", "en dash"), (";", "semicolon"), ("…", "ellipsis"), ("...", "ellipsis")]
+FENCE = re.compile(r"^\s*(```|~~~)")
+H = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+CODE = re.compile(r"`[^`\n]*`")
+URL = re.compile(r"https?://\S+|\]\([^)\n]*\)")
+ENTITY = re.compile(r"&[#A-Za-z0-9]+;")
+
+
+def kind_of(rel):
+    rel = rel.replace(os.sep, "/")
+    if rel == "notes/PROJECT.md":
+        return "project"
+    if rel == "notes/STATE.md" or re.fullmatch(r"tasks/[^/]+/STATE\.md", rel):
+        return "state"
+    if re.fullmatch(r"notes/knowledge/[^/]+\.md", rel):
+        return "topic"
+    return None
+
+
+def lint(path, rel, kind, out):
+    try:
+        lines = open(path, encoding="utf-8").read().split("\n")
+    except (OSError, UnicodeDecodeError) as err:
+        out.append(f"{rel}:1: cannot read file ({err.__class__.__name__})")
+        return
+    verbatim = any(line.strip() == VERBATIM for line in lines)
+    headings = []
+    in_fence = False
+    for no, line in enumerate(lines, 1):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = H.match(line)
+        if m:
+            headings.append((no, len(m.group(1)), m.group(2)))
+        if verbatim:
+            continue
+        prose = ENTITY.sub("", URL.sub("", CODE.sub("", line)))
+        seen = set()
+        for mark, name in MARKS:
+            if name in seen:
+                continue
+            col = prose.find(mark)
+            if col >= 0:
+                seen.add(name)
+                out.append(f"{rel}:{no}: {name} in prose")
+    if in_fence:
+        out.append(f"{rel}:{len(lines)}: code fence never closed, later headings were skipped")
+    h1 = [h for h in headings if h[1] == 1]
+    h2 = [h for h in headings if h[1] == 2]
+    if len(h1) != 1:
+        out.append(f"{rel}:{h1[1][0] if len(h1) > 1 else 1}: expected exactly one title heading, found {len(h1)}")
+    elif headings and headings[0][1] != 1:
+        out.append(f"{rel}:{headings[0][0]}: the title heading must come first")
+    if kind == "state" and h1 and h1[0][2] != "State":
+        out.append(f"{rel}:{h1[0][0]}: title must be State, found {h1[0][2]}")
+    want = {"project": PROJECT, "state": STATE, "topic": TOPIC}[kind]
+    got = [h[2] for h in h2]
+    if got != want:
+        for name in want:
+            if name not in got:
+                out.append(f"{rel}:1: missing level two heading {name}")
+        for no, _, name in h2:
+            if name not in want:
+                out.append(f"{rel}:{no}: unexpected level two heading {name}")
+            elif got.count(name) > 1 and [x for x in h2 if x[2] == name][0][0] != no:
+                out.append(f"{rel}:{no}: duplicate level two heading {name}")
+        order = [n for n in got if n in want]
+        if len(set(order)) == len(order) == len([n for n in want if n in got]) and order != [n for n in want if n in got]:
+            out.append(f"{rel}:{h2[0][0]}: level two headings out of order, expected {', '.join(want)}")
+
+
+def collect(ws):
+    files = []
+    for rel in ("notes/PROJECT.md", "notes/STATE.md"):
+        if os.path.isfile(os.path.join(ws, rel)):
+            files.append(rel)
+    kdir = os.path.join(ws, "notes", "knowledge")
+    if os.path.isdir(kdir):
+        files += [f"notes/knowledge/{n}" for n in sorted(os.listdir(kdir)) if n.endswith(".md")]
+    tdir = os.path.join(ws, "tasks")
+    if os.path.isdir(tdir):
+        for n in sorted(os.listdir(tdir)):
+            if os.path.isfile(os.path.join(tdir, n, "STATE.md")):
+                files.append(f"tasks/{n}/STATE.md")
+    return files
+
+
+def main(argv):
+    args = argv[1:]
+    staged = "--staged" in args
+    named = "-f" in args
+    args = [a for a in args if a not in ("--staged", "-f")]
+    if any(a in ("-h", "--help") for a in args):
+        print(__doc__)
+        return 0
+    out = []
+    if named:
+        ws = os.getcwd()
+        for f in args:
+            rel = os.path.relpath(os.path.abspath(f), ws)
+            kind = kind_of(rel)
+            if kind is None:
+                print(f"{f}: not a notes file, skipped", file=sys.stderr)
+                continue
+            lint(f, rel, kind, out)
+    else:
+        ws = os.path.abspath(args[0] if args else os.environ.get("PI_PROJECT_DIR") or os.getcwd())
+        if staged:
+            res = subprocess.run(["git", "-C", ws, "diff", "--cached", "--name-only", "--diff-filter=ACM"],
+                                 capture_output=True, text=True)
+            if res.returncode != 0:
+                print("notes-lint: git diff failed", file=sys.stderr)
+                return 2
+            top = subprocess.run(["git", "-C", ws, "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+            ws = top or ws
+            files = [f for f in res.stdout.split("\n") if f and kind_of(f)]
+        else:
+            if not os.path.isdir(os.path.join(ws, "notes")):
+                print(f"notes-lint: no notes folder in {ws}", file=sys.stderr)
+                return 2
+            files = collect(ws)
+        for rel in files:
+            lint(os.path.join(ws, rel), rel, kind_of(rel), out)
+    for line in out:
+        print(line)
+    if out:
+        print(f"notes-lint: {len(out)} violation(s)", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
