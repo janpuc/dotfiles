@@ -26,6 +26,7 @@
 !.local
 !.local/bin
 !.local/bin/agent-fetch
+!.local/bin/notes-lint
 !.ssh
 !.ssh/authorized_keys
 !.ssh/config
