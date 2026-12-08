@@ -83,6 +83,7 @@ packages:
           - android-platform-tools # adb
           - anomalyco/tap/hex # local voice dictation
           - discord
+          - home-assistant # companion app, sign in to the server on first launch
           - prismlauncher
           - protonvpn
           - steam
