@@ -48,7 +48,7 @@ packages:
         - claude
         - claude-code@latest
         - codex
-        - mantrakp04/tap/ardia
+        - ardia-browser/tap/ardia # tap moved from mantrakp04/tap, run brew untap mantrakp04/tap once
         - microsoft-teams
         - obsidian
         - orbstack
