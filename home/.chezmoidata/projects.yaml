@@ -63,6 +63,8 @@ projects:
     repos:
       - name: dotfiles
         url: https://github.com/janpuc/dotfiles.git
+    # Jan 2026-12-09: Pi's official Google AI Ultra login. Its sign-in lasts 7 days, rerun /login google-ai-ultra.
+    model: google-ai-ultra/gemini-4-neon
   scratch:
     # Free-standing work: agent scratch "<brief>" opens a task here. agent scratch fold hands
     # it to a project, agent scratch promote asks dotfiles for a new project. Added 2026-11-19.
