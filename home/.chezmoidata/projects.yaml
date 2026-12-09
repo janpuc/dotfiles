@@ -77,6 +77,8 @@ projects:
         url: https://github.com/janpuc/home-assistant.git
     secrets:
       HA_TOKEN: op://Kubernetes/hass-mcp/HASS_MCP_TOKEN
+    # Jan 2026-12-09: Pi's official Google AI Ultra login. Its sign-in lasts 7 days, rerun /login google-ai-ultra.
+    model: google-ai-ultra/gemini-4-neon
   bigmouth:
     # Knowledge project: plan and run BigMouth's (TrueNAS, 192.168.69.15) storage and backups.
     # The key belongs to TrueNAS user aether-agent (Read-Only Administrator) and works over the
@@ -116,6 +118,8 @@ projects:
     # live untracked in home-ops/. It may debug the cluster directly (kubectl, flux, helm), prefers
     # PRs, and writes any manual fix back into home-ops so git stays true.
     lifecycle: active
+    # Jan 2026-12-09: Pi's official Google AI Ultra login. Its sign-in lasts 7 days, rerun /login google-ai-ultra.
+    model: google-ai-ultra/gemini-4-neon
   renplay:
     # renplay-org: the Ren'Py player (core), lab, catalog, engines, website and the org profile,
     # plus plans and lab data. GH_TOKEN is a renplay-org fine-grained token, so gh and git use it
