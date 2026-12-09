@@ -43,9 +43,9 @@ def kind_of(rel):
     return None
 
 
-def lint(path, rel, kind, out):
+def lint(path, rel, kind, out, text=None):
     try:
-        lines = open(path, encoding="utf-8").read().split("\n")
+        lines = (open(path, encoding="utf-8").read() if text is None else text).split("\n")
     except (OSError, UnicodeDecodeError) as err:
         out.append(f"{rel}:1: cannot read file ({err.__class__.__name__})")
         return
@@ -135,26 +135,33 @@ def main(argv):
     else:
         if args:
             ws = os.path.abspath(args[0])
+        elif staged:
+            ws = os.getcwd()
         elif os.path.isdir(os.path.join(os.getcwd(), "notes")):
             ws = os.getcwd()
         else:
             ws = os.path.abspath(os.environ.get("PI_PROJECT_DIR") or os.getcwd())
         if staged:
-            res = subprocess.run(["git", "-C", ws, "diff", "--cached", "--name-only", "--diff-filter=ACM"],
+            res = subprocess.run(["git", "-C", ws, "diff", "--cached", "--name-only", "-z", "--diff-filter=ACM"],
                                  capture_output=True, text=True)
             if res.returncode != 0:
                 print("notes-lint: git diff failed", file=sys.stderr)
                 return 2
             top = subprocess.run(["git", "-C", ws, "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
             ws = top or ws
-            files = [f for f in res.stdout.split("\n") if f and kind_of(f)]
+            files = [f for f in res.stdout.split("\0") if f and kind_of(f)]
         else:
             if not os.path.isdir(os.path.join(ws, "notes")):
                 print(f"notes-lint: no notes folder in {ws}", file=sys.stderr)
                 return 2
             files = collect(ws)
         for rel in files:
-            lint(os.path.join(ws, rel), rel, kind_of(rel), out)
+            text = None
+            if staged:
+                # The hook judges what is about to be committed, the index, not the working tree.
+                shown = subprocess.run(["git", "-C", ws, "show", ":" + rel], capture_output=True)
+                text = shown.stdout.decode("utf-8", "replace") if shown.returncode == 0 else None
+            lint(os.path.join(ws, rel), rel, kind_of(rel), out, text)
     for line in out:
         print(line)
     if out:

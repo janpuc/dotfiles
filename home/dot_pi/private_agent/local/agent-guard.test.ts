@@ -117,6 +117,24 @@ test("children keep the deny list and cannot override", () => {
 		`kubectl --kubeconfig ${mixed} apply -f x.yaml`, `kubectl --kubeconfig ${mixed} --context other apply -f x`,
 		`KUBECONFIG=${eks} kubectl create ns x`, "kubectl apply -f x.yaml", `grep 'kubectl --kubeconfig ${homeOps} apply' notes.md`,
 	]) test(`home-ops fence leaves alone: ${command}`, () => assert.equal(refused(command), undefined));
+	const indented = join(dir, "indented");
+	writeFileSync(indented, "current-context: other\ncontexts:\n  - context:\n      cluster: home-ops\n    name: ops\n  - context:\n      cluster: lab\n    name: other\n");
+	const hopsNamed = join(dir, "home-ops.yaml");
+	writeFileSync(hopsNamed, config("main", [["main", "main"]]));
+	const spaced = join(dir, "with space", "home-ops");
+	mkdirSync(spaced, { recursive: true });
+	writeFileSync(join(spaced, "kubeconfig"), config("main", [["main", "main"]]));
+	for (const command of [
+		`export KUBECONFIG=${homeOps}; kubectl apply -f x`, `KUBECONFIG=${homeOps} bash -c 'kubectl apply -f x'`,
+		`KUBECONFIG="${join(spaced, "kubeconfig")}" kubectl apply -f x`, `kubectl --kubeconfig ${homeOps} debug pod/x --image=busybox`,
+		`kubectl --kubeconfig ${homeOps} -v 4 apply -f x`, `kubectl --kubeconfig ${homeOps} --as system:admin delete pod x`,
+		`kubectl --kubeconfig ${hopsNamed} apply -f x`, `kubectl --kubeconfig ${indented} --context ops apply -f x`,
+		`kubectl --kubeconfig= --context= apply -f x --kubeconfig ${homeOps}`,
+	]) test(`home-ops fenced more: ${command}`, () => assert.match(refused(command) ?? "", /home-ops cluster/));
+	test("empty flags fall back to the environment", () => withEnv({ PI_PROJECT: "faber", KUBECONFIG: homeOps }, () => {
+		assert.match(hardDeny("kubectl --context= apply -f x", "personal", dir).denied ?? "", /home-ops/);
+	}));
+	test("a read verb before a write word stays allowed", () => assert.equal(refused(`kubectl --kubeconfig ${homeOps} get pods apply`), undefined));
 	test("the kubernetes project is unaffected", () => assert.equal(refused(`kubectl --kubeconfig ${homeOps} apply -f x.yaml`, "kubernetes"), undefined));
 	test("the fence honours the current context and an override", () => {
 		assert.match(refused(`KUBECONFIG=${mixed} kubectl --context ops apply -f x`) ?? "", /home-ops/);

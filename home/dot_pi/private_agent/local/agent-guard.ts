@@ -5,7 +5,7 @@
 // Refusals, overrides and notable actions (pushes, merges, deploys) go to an append-only log
 // that `agent digest` reads. A pattern check that catches mistakes, not a sandbox.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -273,7 +273,8 @@ function kubectlDelete(args: string[]): string | undefined {
 // the context and cluster names, so other clusters (EKS, GKE, kind) are unaffected. The fence
 // applies to dry runs too, a client side dry run proves nothing about who may change the cluster.
 const HOME_OPS = /(?:^|[^a-z])home-?ops(?:[^a-z]|$)/i;
-const KUBE_WRITE = /^(?:apply|create|patch|edit|replace|delete|scale|label|annotate|cordon|uncordon|drain|taint|set|rollout|autoscale|expose|run|certificate)$/;
+const KUBE_WRITE = /^(?:apply|create|patch|edit|replace|delete|scale|label|annotate|cordon|uncordon|drain|taint|set|rollout|autoscale|expose|run|certificate|debug|cp)$/;
+const KUBE_READ = /^(?:get|describe|logs|top|diff|explain|api-resources|api-versions|version|config|auth|events|wait|cluster-info)$/;
 
 function optionValue(args: string[], name: string): string | undefined {
 	let value: string | undefined;
@@ -281,7 +282,7 @@ function optionValue(args: string[], name: string): string | undefined {
 		if (args[i] === name) value = args[i + 1];
 		else if (args[i].startsWith(name + "=")) value = args[i].slice(name.length + 1);
 	}
-	return value;
+	return value || undefined;
 }
 
 function kubeconfig(path: string): { current?: string; clusters: Map<string, string> } {
@@ -298,7 +299,7 @@ function kubeconfig(path: string): { current?: string; clusters: Map<string, str
 			continue;
 		}
 		if (section !== "contexts") continue;
-		if (/^-\s/.test(line) || /^-$/.test(line)) flush();
+		if (/^\s*-(?:\s|$)/.test(line)) flush();
 		const field = /^\s*(?:-\s+)?(name|cluster):\s*(\S.*)$/.exec(line);
 		if (field?.[1] === "name") name = clean(field[2]);
 		else if (field?.[1] === "cluster") cluster = clean(field[2]);
@@ -309,11 +310,13 @@ function kubeconfig(path: string): { current?: string; clusters: Map<string, str
 
 function onHomeOps(args: string[], env: string, cwd: string): boolean {
 	const tilde = (word: string) => word.replace(/^~(?=\/|$)/, homedir());
-	const fromEnv = /(?:^|\s)KUBECONFIG=["']?([^\s"']+)/.exec(env)?.[1] ?? process.env.KUBECONFIG;
+	const fromEnv = [...env.matchAll(/^KUBECONFIG=(.*)$/gm)].at(-1)?.[1]?.replace(/^(["'])(.*)\1$/, "$2") || process.env.KUBECONFIG || undefined;
 	const flag = optionValue(args, "--kubeconfig");
 	const files = (flag ?? fromEnv ?? join(homedir(), ".kube/config")).split(flag ? "\0" : ":").filter(Boolean)
-		.map((word) => resolve(cwd, tilde(word)));
-	if (files.some((file) => /(?:^|\/)home-?ops(?:\/|$)/i.test(file))) return true;
+		.map((word) => resolve(cwd, tilde(word.replace(/^\$\{?HOME\}?(?=\/|$)/, "~"))));
+	const named = (file: string) => /(?:^|\/)home-?ops(?:\.[\w.]+)?(?:\/|$)/i.test(file);
+	const real = (file: string) => { try { return realpathSync(file); } catch { return file; } };
+	if (files.some((file) => named(file) || named(real(file)))) return true;
 	let context = optionValue(args, "--context");
 	const clusters = new Map<string, string>();
 	for (const file of files) {
@@ -330,8 +333,12 @@ function onHomeOps(args: string[], env: string, cwd: string): boolean {
 function homeOpsFence(args: string[], env: string, cwd: string): string | undefined {
 	if (process.env.PI_PROJECT === "kubernetes") return;
 	const positional = args.filter((word, n) => !word.startsWith("-") && !/^(?:-n|--namespace|--context|--cluster|--user|--kubeconfig|-l|--selector|-o|--output|-s|--server)$/.test(args[n - 1] ?? ""));
-	// rollout status and history only read.
-	if (!KUBE_WRITE.test(positional[0] ?? "") || positional[0] === "rollout" && /^(?:status|history)$/.test(positional[1] ?? "") || !onHomeOps(args, env, cwd)) return;
+	// Global value flags such as -v 4 or --as x can precede the verb, so a write verb among the first
+	// three words counts unless the command opens with a read verb. rollout status and history only read.
+	const at = positional.slice(0, 3).findIndex((word) => KUBE_WRITE.test(word));
+	if (at < 0 || positional.slice(0, at).some((word) => KUBE_READ.test(word))) return;
+	if (positional[at] === "rollout" && /^(?:status|history)$/.test(positional[at + 1] ?? "")) return;
+	if (!onHomeOps(args, env, cwd)) return;
 	return "a kubectl change on the home-ops cluster from outside the kubernetes project (agent ask kubernetes)";
 }
 
@@ -374,7 +381,8 @@ export interface Verdict { denied?: string; overrides: { what: string; reason: s
 export function hardDeny(command: string, profile = process.env.PI_GUARD_PROFILE ?? "personal", cwd = process.cwd(), canOverride = true): Verdict {
 	const verdict: Verdict = { overrides: [] };
 	let here = cwd;
-	const check = (source: string, override: string | undefined) => {
+	let exported = "";
+	const check = (source: string, override: string | undefined, inherited = "") => {
 		let commands: string[][];
 		try {
 			commands = simpleCommands(source.replace(/\\\r?\n/g, ""));
@@ -391,10 +399,11 @@ export function hardDeny(command: string, profile = process.env.PI_GUARD_PROFILE
 			if (tool === "cd" || tool === "pushd") { here = resolve(here, args.find((word) => !word.startsWith("-")) ?? homedir()); continue; }
 			if (["bash", "sh", "zsh", "dash", "fish"].includes(tool)) {
 				const c = args.findIndex((word) => /^-[^-]*c/.test(word));
-				if (c >= 0 && args[c + 1] !== undefined) { check(args[c + 1], reason); if (verdict.denied) return; continue; }
+				if (c >= 0 && args[c + 1] !== undefined) { check(args[c + 1], reason, [inherited, exported, ...assignments].join("\n")); if (verdict.denied) return; continue; }
 			}
-			if (tool === "eval") { check(args.join(" "), reason); if (verdict.denied) return; continue; }
-			const what = denied(words, profile, here, assignments.join(" "));
+			if (tool === "eval") { check(args.join(" "), reason, [inherited, exported, ...assignments].join("\n")); if (verdict.denied) return; continue; }
+			if (tool === "export") { exported += "\n" + args.filter((word) => word.includes("=")).join("\n"); continue; }
+			const what = denied(words, profile, here, [inherited, exported, ...assignments].join("\n"));
 			if (!what) continue;
 			// One override lifts one refused command, even inside bash -c.
 			if (reason && canOverride && !verdict.overrides.length) verdict.overrides.push({ what, reason });
