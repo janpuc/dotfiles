@@ -78,7 +78,10 @@ managed='{
         "alibaba/qwen3.8-max",
         "alibaba/deepseek-v4-pro",
         "alibaba/deepseek-v4.1-flash"{{ if eq .chezmoi.os "linux" }},
-        "antigravity/gemini-4-neon"{{ end }}
+        "antigravity/gemini-4-neon",
+        "google-ai-ultra/gemini-4-neon",
+        "google-ai-ultra/gemini-4-hydrogen",
+        "google-ai-ultra/gemini-4-carbon"{{ end }}
       ]
     },
     "agentOverrides": {
