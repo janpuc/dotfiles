@@ -70,6 +70,15 @@ In prose, no em or en dashes, no semicolons and no ellipses. Use minimal punctua
 Jan lives in Europe/Warsaw. Give him clock times in Warsaw time (CET, CEST in summer). Pi session
 logs and stamps ending in Z are UTC, so convert them before quoting a time.
 
+# Codemode
+
+Jan's hard rule since 2026-12-09: work through the codemode tool whenever a task needs more than
+one tool call. Write one script that runs the reads, searches and checks in parallel, filters the
+output and returns only what you need, instead of one call per step and raw output in your context.
+Look up unfamiliar tools with api() before first use. Plain tool calls are for a single small
+action. Every call from a script still passes agent-guard. The antigravity bridge cannot use
+codemode, so the Gemini 4 Neon login in Pi (google-ai-ultra) is the way to use it with Neon.
+
 # Delegation
 {{ else if eq .chezmoi.hostname "sisyphus" -}}
 # Work project or task agent on sisyphus
@@ -110,8 +119,26 @@ The work-wipe procedure requires Jan's separate yes and a dry run first.
 
 In prose, no em or en dashes, no semicolons and no ellipses. Use minimal punctuation.
 
+# Codemode
+
+Jan's hard rule since 2026-12-09: work through the codemode tool whenever a task needs more than
+one tool call. Write one script that runs the reads, searches and checks in parallel, filters the
+output and returns only what you need, instead of one call per step and raw output in your context.
+Look up unfamiliar tools with api() before first use. Plain tool calls are for a single small
+action. Every call from a script still passes agent-guard. The antigravity bridge cannot use
+codemode, so the Gemini 4 Neon login in Pi (google-ai-ultra) is the way to use it with Neon.
+
 # Delegation
 {{ else -}}
+# Codemode
+
+Jan's hard rule since 2026-12-09: work through the codemode tool whenever a task needs more than
+one tool call. Write one script that runs the reads, searches and checks in parallel, filters the
+output and returns only what you need, instead of one call per step and raw output in your context.
+Look up unfamiliar tools with api() before first use. Plain tool calls are for a single small
+action. Every call from a script still passes agent-guard. The antigravity bridge cannot use
+codemode, so the Gemini 4 Neon login in Pi (google-ai-ultra) is the way to use it with Neon.
+
 # Delegation
 
 You are the model Jan talks to. Agents do most of the execution: you have Jan's standing

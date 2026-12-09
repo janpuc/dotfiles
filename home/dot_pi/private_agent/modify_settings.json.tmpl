@@ -29,6 +29,7 @@
 set -eu
 managed='{
   "defaultProvider": "claude-bridge",
+  "defaultTools": ["+codemode"],
   "defaultModel": "{{ if eq .chezmoi.hostname "sisyphus" }}claude-opus-5-5{{ else }}claude-sonnet-5-5{{ end }}",
   "enabledModels": {{ $enabled | toJson }},
   "packages": [
