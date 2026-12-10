@@ -136,8 +136,8 @@ projects:
     # algorithms, computer networks) and the car rental project, a local-only repo since its
     # GitHub copy (janpuc/WypozyczalniaSamochodow) is gone.
     lifecycle: active
-    # Sonnet on the Ultra Claude pool, trial from 2026-11-23 (Claude Max sizing).
-    model: antigravity/claude-sonnet-5-5
+    # Jan 2026-12-10: Pi's official Google AI Ultra login (unlocks codemode). Sign-in lasts 7 days.
+    model: google-ai-ultra/gemini-4-neon
   ai:
     # Jan's AI tooling: the Pi packages (pi-usage, pi-footer, pi-title-spinner, pi-claude-bridge,
     # pi-optchat), model evals and the local models on sisyphus (mac-models). The agents on aether
