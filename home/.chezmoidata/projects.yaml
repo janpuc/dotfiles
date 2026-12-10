@@ -88,6 +88,8 @@ projects:
     lifecycle: active
     secrets:
       TRUENAS_API_KEY: op://Kubernetes/bigmouth-readonly/TRUENAS_API_KEY
+    # Jan 2026-12-10: Pi's official Google AI Ultra login (unlocks codemode). Sign-in lasts 7 days.
+    model: google-ai-ultra/gemini-4-neon
   thesis:
     # Jan's engineering thesis (praca inżynierska, AGH): a multi-tier compute architecture for
     # games on handhelds, a Bevy voxel case study (Steam Deck client, BC250 home server).
