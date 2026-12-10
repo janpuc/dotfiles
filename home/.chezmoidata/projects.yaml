@@ -194,6 +194,6 @@ projects:
     secretFiles:
       FABER_GCP_SA: op://Kubernetes/faber/FABER_GCP_SA
       FABER_GITHUB_PRIVATE_KEY: op://Kubernetes/faber/FABER_GITHUB_PRIVATE_KEY
-    # Jan named Gemini 4 Neon for the session itself, on his AI Ultra login through the bridge.
-    model: antigravity/gemini-4-neon
+    # Jan 2026-12-09: Pi's official Google AI Ultra login (unlocks codemode). Sign-in lasts 7 days.
+    model: google-ai-ultra/gemini-4-neon
     thinking: high
