@@ -173,6 +173,15 @@ projects:
     # Jan's language learning system: Spanish first, then German, later Mandarin. A self-hosted
     # service on the cluster (deployed through kubernetes) with web, Mac and iOS clients.
     lifecycle: active
+  pantheon:
+    # Jan's Kubernetes-native AI workspace janpuc/pantheon (pantheon.is, live at pantheon.janpuc.com).
+    # Built so far by kubernetes tasks (pantheon, pantheon-v136, pantheon-review, pantheon-testdrive).
+    # Opened 2026-12-17 to reevaluate the architecture with Jan before further changes. Cluster
+    # deploys stay with kubernetes through home-ops.
+    lifecycle: active
+    repos:
+      - name: pantheon
+        url: https://github.com/janpuc/pantheon.git
   faber:
     # Specialized self-maintaining GitOps operator for Kubernetes: event or cron triggers, an
     # operator-owned LLM loop with strict output schemas and MCP tools, zero-secret gVisor sandbox
