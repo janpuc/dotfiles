@@ -123,7 +123,9 @@ projects:
     # PRs, and writes any manual fix back into home-ops so git stays true.
     lifecycle: active
     # Jan 2026-12-09: Pi's official Google AI Ultra login. Its sign-in lasts 7 days, rerun /login google-ai-ultra.
-    model: google-ai-ultra/gemini-4-neon
+    # Temporary since 2026-12-19: Opus (Jan's pick) while the Ultra Gemini week is at 100%. Back to
+    # google-ai-ultra/gemini-4-neon after the 2026-12-20 02:35 reset.
+    model: claude-bridge/claude-opus-5-5
   renplay:
     # renplay-org: the Ren'Py player (core), lab, catalog, engines, website and the org profile,
     # plus plans and lab data. GH_TOKEN is a renplay-org fine-grained token, so gh and git use it
