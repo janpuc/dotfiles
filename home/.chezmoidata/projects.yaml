@@ -181,6 +181,8 @@ projects:
     # Opened 2026-12-17 to reevaluate the architecture with Jan before further changes. Cluster
     # deploys stay with kubernetes through home-ops.
     lifecycle: active
+    # Jan 2026-12-19: keep pantheon on Opus.
+    model: claude-bridge/claude-opus-5-5
     repos:
       - name: pantheon
         url: https://github.com/janpuc/pantheon.git
