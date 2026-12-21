@@ -84,6 +84,7 @@ packages:
           - anomalyco/tap/hex # local voice dictation
           - discord
           - home-assistant # companion app, sign in to the server on first launch
+          - paseo
           - prismlauncher
           - protonvpn
           - steam
