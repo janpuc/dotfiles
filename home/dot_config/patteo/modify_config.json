@@ -1,0 +1,5 @@
+#!/bin/sh
+# Keep patteo on Catppuccin Mocha while letting interactive settings (`,`) survive chezmoi apply.
+set -eu
+input=$(cat)
+printf '%s' "${input:-"{}"}" | jq '.theme = "catppuccin-mocha"'

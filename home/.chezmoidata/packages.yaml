@@ -67,7 +67,11 @@ packages:
       darwin:
         # `brew bundle` runs with --force-cleanup, so host tools have to be listed here rather than
         # installed by hand.
+        taps:
+          # Formula lives in the repo itself rather than a homebrew-* tap repo, so brew needs the URL.
+          achintya-7/patteo: https://github.com/achintya-7/patteo
         brews:
+          - achintya-7/patteo/patteo # terminal client for Paseo
           - dfu-util
           - glslang # inFamous native port: Metal backend HLSL->MSL guest-shader translator (with spirv-cross)
           - spirv-cross # inFamous native port shader translator companion of glslang

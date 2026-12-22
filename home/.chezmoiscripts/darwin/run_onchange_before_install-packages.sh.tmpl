@@ -27,12 +27,23 @@ set -eufo pipefail
 {{-   $vscode = concat $vscode $hostDarwin.vscode -}}
 {{- end }}
 
+{{- $customTaps := dict -}}
+{{- if and (hasKey $common "taps") (get $common "taps") -}}
+{{-   $customTaps = mergeOverwrite $customTaps (get $common "taps") -}}
+{{- end }}
+{{- if and (hasKey $hostDarwin "taps") (get $hostDarwin "taps") -}}
+{{-   $customTaps = mergeOverwrite $customTaps (get $hostDarwin "taps") -}}
+{{- end }}
+
 {{- /* A tap named in owner/tap/name must be in the Brewfile, or --force-cleanup tries to untap it. */ -}}
 {{- $taps := list -}}
 {{- range concat $brews $casks -}}
 {{-   $parts := splitList "/" . -}}
 {{-   if eq (len $parts) 3 -}}
-{{-     $taps = append $taps (printf "%s/%s" (index $parts 0) (index $parts 1) | lower) -}}
+{{-     $tap := printf "%s/%s" (index $parts 0) (index $parts 1) | lower -}}
+{{-     if not (hasKey $customTaps $tap) -}}
+{{-       $taps = append $taps $tap -}}
+{{-     end -}}
 {{-   end -}}
 {{- end }}
 
@@ -45,6 +56,9 @@ $(if [ ! -f "$HOME/.local/state/agents/model-wipe-approved" ]; then
     if /opt/homebrew/bin/brew list --formula llama.cpp >/dev/null 2>&1; then printf '%s\n' 'brew "llama.cpp"'; fi
     if /opt/homebrew/bin/brew list --cask osaurus >/dev/null 2>&1; then printf '%s\n' 'cask "osaurus"'; fi
 fi)
+{{ end -}}
+{{ range $tap, $url := $customTaps -}}
+tap {{ $tap | quote }}, {{ $url | quote }}
 {{ end -}}
 {{ range $taps | uniq -}}
 tap {{ . | quote }}

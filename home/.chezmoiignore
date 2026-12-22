@@ -106,6 +106,8 @@ Library/LaunchAgents/local.agent-digest.plist
 .config/rex/agents.lua
 .config/hex
 .config/hex/**
+.config/patteo
+.config/patteo/**
 .local/bin/speak-review
 .local/bin/speak-accent
 Library/LaunchAgents/local.speak-review.plist
